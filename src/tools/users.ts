@@ -71,12 +71,11 @@ export function registerUserTools(server: McpServer): void {
     'create_user',
     {
       description:
-        'Create a Logto user. At least one of username, primaryEmail, or primaryPhone is typically required.',
+        'Create a Logto user. At least one of username, primaryEmail, or primaryPhone is typically required. Users are created without a password; passwords are set via the Logto invite/reset flow.',
       inputSchema: {
         username: z.string().optional().describe('Unique username'),
         primaryEmail: z.string().email().optional().describe('Unique primary email'),
         primaryPhone: z.string().optional().describe('Unique primary phone'),
-        password: z.string().optional().describe('Plain text password'),
         name: z.string().optional().describe('Display name'),
         avatar: z.string().url().optional().describe('Avatar URL'),
         customData: z

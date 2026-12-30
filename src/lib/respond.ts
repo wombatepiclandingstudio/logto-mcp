@@ -1,21 +1,12 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
+import { LogtoConfigError } from './env.js';
+
 type ApiErrorLike = {
   error?: unknown;
   response?: Response;
   data?: unknown;
 };
-
-function serializeError(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  try {
-    return JSON.stringify(error);
-  } catch {
-    return String(error);
-  }
-}
 
 export function jsonResult(data: unknown): CallToolResult {
   return {
@@ -44,6 +35,17 @@ export function errorResult(message: string, details?: unknown): CallToolResult 
   };
 }
 
+function safeApiErrorDetails(error: unknown): { code: string | number } | undefined {
+  if (!error || typeof error !== 'object') {
+    return undefined;
+  }
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' || typeof code === 'number') {
+    return { code };
+  }
+  return undefined;
+}
+
 /**
  * Convert an openapi-fetch response into an MCP tool result.
  */
@@ -57,7 +59,7 @@ export function fromApiResponse(
       status
         ? `Logto API error (HTTP ${status})`
         : 'Logto API error',
-      response.error,
+      safeApiErrorDetails(response.error),
     );
   }
 
@@ -69,6 +71,14 @@ export function fromApiResponse(
 }
 
 export function catchResult(error: unknown): CallToolResult {
-  console.error('Tool execution failed:', error);
-  return errorResult('Unexpected error', serializeError(error));
+  if (error instanceof LogtoConfigError) {
+    console.error('Configuration error:', error.message);
+    return errorResult(error.message);
+  }
+
+  console.error(
+    'Tool execution failed:',
+    error instanceof Error ? error.name : typeof error,
+  );
+  return errorResult('Unexpected error');
 }

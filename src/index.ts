@@ -2,6 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
+import { parseToolAllowlist, withToolPolicy } from './lib/tool-policy.js';
 import { registerApplicationTools } from './tools/applications.js';
 import { registerOrganizationTools } from './tools/organizations.js';
 import { registerResourceTools } from './tools/resources.js';
@@ -13,11 +14,16 @@ const server = new McpServer({
   version: '1.0.0',
 });
 
-registerUserTools(server);
-registerApplicationTools(server);
-registerOrganizationTools(server);
-registerRoleTools(server);
-registerResourceTools(server);
+const toolServer = withToolPolicy(
+  server,
+  parseToolAllowlist(process.env.LOGTO_TOOL_ALLOWLIST),
+);
+
+registerUserTools(toolServer);
+registerApplicationTools(toolServer);
+registerOrganizationTools(toolServer);
+registerRoleTools(toolServer);
+registerResourceTools(toolServer);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();

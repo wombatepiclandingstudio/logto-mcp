@@ -1,3 +1,10 @@
+export class LogtoConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LogtoConfigError';
+  }
+}
+
 export type LogtoEnv = {
   tenantId: string;
   clientId: string;
@@ -14,6 +21,25 @@ function firstDefined(...values: Array<string | undefined>): string | undefined 
     }
   }
   return undefined;
+}
+
+function requireHttpsUrl(name: string, value: string | undefined): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new LogtoConfigError(`${name} must be a valid HTTPS URL.`);
+  }
+
+  if (url.protocol !== 'https:') {
+    throw new LogtoConfigError(`${name} must use https://.`);
+  }
+
+  return value;
 }
 
 /**
@@ -33,25 +59,28 @@ export function loadLogtoEnv(): LogtoEnv {
   );
 
   if (!clientId || !clientSecret) {
-    throw new Error(
+    throw new LogtoConfigError(
       'Missing Logto M2M credentials. Set LOGTO_APP_ID and LOGTO_APP_SECRET (or LOGTO_CLIENT_ID / LOGTO_CLIENT_SECRET).',
     );
   }
 
-  const baseUrl = firstDefined(
-    process.env.LOGTO_ENDPOINT,
-    process.env.LOGTO_BASE_URL,
+  const baseUrl = requireHttpsUrl(
+    'LOGTO_ENDPOINT / LOGTO_BASE_URL',
+    firstDefined(process.env.LOGTO_ENDPOINT, process.env.LOGTO_BASE_URL),
   );
   const tenantId =
     firstDefined(process.env.LOGTO_TENANT_ID) ?? (baseUrl ? 'default' : undefined);
 
   if (!tenantId) {
-    throw new Error(
+    throw new LogtoConfigError(
       'Missing Logto tenant. For Cloud set LOGTO_TENANT_ID; for OSS set LOGTO_ENDPOINT (tenant defaults to "default").',
     );
   }
 
-  const apiIndicator = firstDefined(process.env.LOGTO_API_INDICATOR);
+  const apiIndicator = requireHttpsUrl(
+    'LOGTO_API_INDICATOR',
+    firstDefined(process.env.LOGTO_API_INDICATOR),
+  );
 
   return {
     tenantId,

@@ -1,6 +1,6 @@
 {
   "name": "@kdunin/logto-mcp",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "MCP server for the Logto Management API (self-hosted OSS and Cloud)",
   "type": "module",
   "bin": {
@@ -10,7 +10,8 @@
     "build": "tsc",
     "prepare": "npm run build",
     "start": "node build/index.js",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test": "npm run build && node --test test/security.test.mjs"
   },
   "files": [
     "build"
@@ -40,7 +41,7 @@
   "dependencies": {
     "@logto/api": "^1.44.0",
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",

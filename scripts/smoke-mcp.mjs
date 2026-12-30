@@ -21,12 +21,21 @@ function loadEnv() {
 
 async function callTool(client, name, args = {}) {
   const result = await client.callTool({ name, arguments: args });
-  const text = (result.content ?? [])
-    .map((c) => ('text' in c ? c.text : JSON.stringify(c)))
-    .join('\n');
   log('');
   log('===', name, result.isError ? 'ERROR' : 'OK', '===');
-  log(text.slice(0, 2000));
+  if (result.isError) {
+    const text = (result.content ?? [])
+      .map((content) => ('text' in content ? content.text : ''))
+      .join('\n');
+    try {
+      const payload = JSON.parse(text);
+      if (typeof payload.error === 'string') {
+        log('ERROR', payload.error);
+      }
+    } catch {
+      // Ignore non-JSON error content.
+    }
+  }
   return result;
 }
 
