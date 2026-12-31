@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { getApiClient } from '../logto-client.js';
 import { catchResult, fromApiResponse } from '../lib/respond.js';
+import { runApi } from '../lib/tool-helpers.js';
 
 const accessTokenTtl = z
   .number()
@@ -228,5 +229,46 @@ export function registerResourceTools(server: McpServer): void {
         return catchResult(error);
       }
     },
+  );
+
+  server.registerTool(
+    'update_resource_scope',
+    {
+      description: 'Update a permission (scope) on a Logto API resource.',
+      inputSchema: {
+        resourceId: z.string().describe('API resource ID'),
+        scopeId: z.string().describe('Scope ID'),
+        name: z.string().optional().describe('Permission name'),
+        description: z.string().nullable().optional(),
+      },
+    },
+    async ({ resourceId, scopeId, name, description }) =>
+      runApi(() =>
+        getApiClient().PATCH('/api/resources/{resourceId}/scopes/{scopeId}', {
+          params: { path: { resourceId, scopeId } },
+          body: {
+            ...(name === undefined ? {} : { name }),
+            ...(description === undefined ? {} : { description }),
+          } as never,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'set_default_resource',
+    {
+      description: 'Mark or unmark a Logto API resource as the tenant default resource.',
+      inputSchema: {
+        id: z.string().describe('API resource ID'),
+        isDefault: z.boolean().describe('Whether this resource is the default resource'),
+      },
+    },
+    async ({ id, isDefault }) =>
+      runApi(() =>
+        getApiClient().PATCH('/api/resources/{id}/is-default', {
+          params: { path: { id } },
+          body: { isDefault },
+        }),
+      ),
   );
 }

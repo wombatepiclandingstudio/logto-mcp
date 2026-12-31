@@ -109,7 +109,7 @@ echo "//npm.pkg.github.com/:_authToken=YOUR_GH_PAT" >> ~/.npmrc
   "mcpServers": {
     "logto": {
       "command": "npx",
-      "args": ["-y", "@kdunin/logto-mcp@3.0.0"],
+      "args": ["-y", "@kdunin/logto-mcp@3.1.0"],
       "env": {
         "LOGTO_ENDPOINT": "https://your.logto.endpoint",
         "LOGTO_APP_ID": "your-m2m-app-id",
@@ -134,8 +134,14 @@ rebuilding, restart the MCP client.
   still has `all`.
 - `create_user` accepts no password. Users are created without a password; set
   one through the Logto invite or password-reset flow.
+- Configuration inspection tools redact secret-like fields (secrets, passwords,
+  private/signing keys, credentials, and token fields) before returning data.
+- Secret-bearing or auth-internal endpoints are intentionally excluded: personal
+  access tokens, application/SAML/SSO secrets and signing keys, OIDC key
+  rotation, verification codes, one-time tokens, and password updates.
 - Restrict MCP tools in the client too. OpenCode rules are ordered, last match
-  wins, and use `<server>_<tool>`. Example for server name `logto`:
+  wins, and use `<server>_<tool>`. The example below allows a representative
+  read-only subset; add a rule for every tool from the table you want exposed:
 
 ```json
 {
@@ -154,7 +160,15 @@ rebuilding, restart the MCP client.
     { "action": "logto_list_user_roles", "resource": "*", "effect": "allow" },
     { "action": "logto_list_resources", "resource": "*", "effect": "allow" },
     { "action": "logto_get_resource", "resource": "*", "effect": "allow" },
-    { "action": "logto_list_resource_scopes", "resource": "*", "effect": "allow" }
+    { "action": "logto_list_resource_scopes", "resource": "*", "effect": "allow" },
+    { "action": "logto_list_logs", "resource": "*", "effect": "allow" },
+    { "action": "logto_get_log", "resource": "*", "effect": "allow" },
+    { "action": "logto_get_dashboard_stats", "resource": "*", "effect": "allow" },
+    { "action": "logto_list_user_identities", "resource": "*", "effect": "allow" },
+    { "action": "logto_list_user_sessions", "resource": "*", "effect": "allow" },
+    { "action": "logto_list_user_grants", "resource": "*", "effect": "allow" },
+    { "action": "logto_list_connectors", "resource": "*", "effect": "allow" },
+    { "action": "logto_get_sign_in_experience", "resource": "*", "effect": "allow" }
   ]
 }
 ```
@@ -171,14 +185,47 @@ specific tool names to enable writes, or `*` to enable every tool.
 |------|-------------|
 | `logto_health` | Verify M2M credentials |
 | `list_users` / `get_user` / `create_user` / `update_user` / `delete_user` | Users |
+| `list_user_identities` / `get_user_identity` / `add_user_identity` / `update_user_identity` / `delete_user_identity` | User social identities |
+| `get_user_custom_data` / `update_user_custom_data` | User custom data |
+| `list_user_sessions` / `get_user_session` / `delete_user_session` | User sessions |
+| `list_user_grants` / `delete_user_grant` | User grants |
+| `list_user_mfa_verifications` / `delete_user_mfa_verification` | User MFA verifications |
+| `list_user_organizations` / `user_has_password` | User organizations and password presence |
 | `list_applications` / `get_application` / `create_application` / `update_application` / `delete_application` | Applications (`update_application` also sets refresh/ID token settings) |
+| `list_application_roles` / `assign_application_roles` / `replace_application_roles` / `remove_application_role` | Application role assignments |
+| `update_application_custom_data` / `list_application_organizations` | Application custom data and organizations |
 | `list_organizations` / `get_organization` / `create_organization` / `update_organization` / `delete_organization` | Organizations |
 | `list_organization_members` / `add_organization_members` / `remove_organization_member` | Organization members |
+| `list_organization_roles` / `get_organization_role` / `create_organization_role` / `update_organization_role` / `delete_organization_role` | Organization roles |
+| `list_organization_scopes` / `get_organization_scope` / `create_organization_scope` / `update_organization_scope` / `delete_organization_scope` | Organization scopes |
+| `list_organization_role_scopes` / `assign_organization_role_scopes` / `remove_organization_role_scope` | Organization role ↔ scope assignments |
+| `list_organization_role_resource_scopes` / `assign_organization_role_resource_scopes` / `remove_organization_role_resource_scope` | Organization role ↔ API scope assignments |
+| `list_organization_user_roles` / `assign_organization_user_roles` / `remove_organization_user_role` / `list_organization_user_scopes` | Organization member roles and derived scopes |
+| `list_organization_invitations` / `get_organization_invitation` / `create_organization_invitation` / `delete_organization_invitation` / `update_organization_invitation_status` / `send_organization_invitation_message` | Organization invitations |
+| `list_organization_jit_email_domains` / `add_organization_jit_email_domain` / `remove_organization_jit_email_domain` | Organization JIT email domains |
+| `list_organization_jit_roles` / `add_organization_jit_roles` / `remove_organization_jit_role` | Organization JIT roles |
+| `list_organization_jit_sso_connectors` / `add_organization_jit_sso_connectors` / `remove_organization_jit_sso_connector` | Organization JIT SSO connectors |
+| `list_organization_applications` / `add_organization_applications` / `remove_organization_application` | Organization applications |
+| `list_organization_application_roles` / `assign_organization_application_roles` / `remove_organization_application_role` | Organization application roles |
 | `list_roles` / `get_role` / `create_role` / `update_role` / `delete_role` | Roles |
-| `list_user_roles` / `assign_user_roles` | User ↔ role assignment |
+| `list_user_roles` / `assign_user_roles` / `remove_user_role` | User ↔ role assignment |
+| `list_role_users` / `assign_role_users` / `remove_role_user` | Role users |
+| `list_role_applications` / `assign_role_applications` / `remove_role_application` | Role applications |
+| `list_role_scopes` / `assign_role_scopes` / `remove_role_scope` | Role ↔ permission assignment |
 | `list_resources` / `get_resource` / `create_resource` / `update_resource` / `delete_resource` | API resources |
-| `list_resource_scopes` / `create_resource_scope` / `delete_resource_scope` | API resource permissions |
-| `assign_role_scopes` | Role ↔ permission assignment |
+| `set_default_resource` | Default API resource flag |
+| `list_resource_scopes` / `create_resource_scope` / `update_resource_scope` / `delete_resource_scope` | API resource permissions |
+| `list_logs` / `get_log` / `get_dashboard_stats` | Audit logs and dashboard stats |
+| `list_connector_factories` / `get_connector_factory` / `list_connectors` / `get_connector` | Connector inspection (secrets redacted) |
+| `list_hooks` / `get_hook` / `list_hook_recent_logs` | Hook inspection (secrets redacted) |
+| `list_domains` / `get_domain` | Custom domain inspection |
+| `list_sso_connector_providers` / `list_sso_connectors` / `get_sso_connector` | Enterprise SSO connector inspection (secrets redacted) |
+| `get_saml_application` | SAML application inspection (secrets redacted) |
+| `list_custom_phrases` / `get_custom_phrase` | Custom phrases |
+| `list_custom_profile_fields` / `get_custom_profile_field` | Custom profile fields |
+| `list_email_templates` / `get_email_template` | Email templates |
+| `get_sign_in_experience` / `get_account_center` / `get_captcha_provider` / `get_oidc_session_config` | Sign-in, account center, captcha, and OIDC session config (secrets redacted) |
+| `list_jwt_customizers` / `get_jwt_customizer` | JWT customizers |
 
 ## Development
 

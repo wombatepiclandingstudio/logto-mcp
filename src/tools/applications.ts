@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { getApiClient } from '../logto-client.js';
 import { catchResult, fromApiResponse } from '../lib/respond.js';
+import { compactQuery, runApi } from '../lib/tool-helpers.js';
 
 const applicationType = z.enum([
   'Native',
@@ -211,5 +212,120 @@ export function registerApplicationTools(server: McpServer): void {
         return catchResult(error);
       }
     },
+  );
+
+  server.registerTool(
+    'list_application_roles',
+    {
+      description: 'List API resource roles assigned to a Logto application.',
+      inputSchema: {
+        applicationId: z.string().describe('Application ID'),
+        page: z.number().int().min(1).optional(),
+        page_size: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    async ({ applicationId, page, page_size }) =>
+      runApi(() =>
+        getApiClient().GET('/api/applications/{applicationId}/roles', {
+          params: {
+            path: { applicationId },
+            query: compactQuery({ page, page_size }) as never,
+          },
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'assign_application_roles',
+    {
+      description: 'Assign API resource roles to a Logto application (adds to existing roles).',
+      inputSchema: {
+        applicationId: z.string().describe('Application ID'),
+        roleIds: z.array(z.string()).min(1).describe('Role IDs to assign'),
+      },
+    },
+    async ({ applicationId, roleIds }) =>
+      runApi(() =>
+        getApiClient().POST('/api/applications/{applicationId}/roles', {
+          params: { path: { applicationId } },
+          body: { roleIds },
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'replace_application_roles',
+    {
+      description: 'Replace all API resource roles assigned to a Logto application.',
+      inputSchema: {
+        applicationId: z.string().describe('Application ID'),
+        roleIds: z.array(z.string()).describe('Complete list of role IDs'),
+      },
+    },
+    async ({ applicationId, roleIds }) =>
+      runApi(() =>
+        getApiClient().PUT('/api/applications/{applicationId}/roles', {
+          params: { path: { applicationId } },
+          body: { roleIds },
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'remove_application_role',
+    {
+      description: 'Remove an API resource role from a Logto application.',
+      inputSchema: {
+        applicationId: z.string().describe('Application ID'),
+        roleId: z.string().describe('Role ID'),
+      },
+    },
+    async ({ applicationId, roleId }) =>
+      runApi(
+        () =>
+          getApiClient().DELETE('/api/applications/{applicationId}/roles/{roleId}', {
+            params: { path: { applicationId, roleId } },
+          }),
+        { ok: true, applicationId, roleId },
+      ),
+  );
+
+  server.registerTool(
+    'update_application_custom_data',
+    {
+      description: 'Update custom data for a Logto application.',
+      inputSchema: {
+        applicationId: z.string().describe('Application ID'),
+        customData: z.record(z.string(), z.unknown()).describe('Custom data object'),
+      },
+    },
+    async ({ applicationId, customData }) =>
+      runApi(() =>
+        getApiClient().PATCH('/api/applications/{applicationId}/custom-data', {
+          params: { path: { applicationId } },
+          body: customData as never,
+        }),
+      ),
+  );
+
+  server.registerTool(
+    'list_application_organizations',
+    {
+      description: 'List organizations associated with a Logto application.',
+      inputSchema: {
+        id: z.string().describe('Application ID'),
+        page: z.number().int().min(1).optional(),
+        page_size: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    async ({ id, page, page_size }) =>
+      runApi(() =>
+        getApiClient().GET('/api/applications/{id}/organizations', {
+          params: {
+            path: { id },
+            query: compactQuery({ page, page_size }) as never,
+          },
+        }),
+      ),
   );
 }

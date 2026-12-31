@@ -52,6 +52,7 @@ function safeApiErrorDetails(error: unknown): { code: string | number } | undefi
 export function fromApiResponse(
   response: ApiErrorLike,
   emptySuccess: unknown = { ok: true },
+  transform?: (data: unknown) => unknown,
 ): CallToolResult {
   if (response.error) {
     const status = response.response?.status;
@@ -67,7 +68,7 @@ export function fromApiResponse(
     return jsonResult(emptySuccess);
   }
 
-  return jsonResult(response.data);
+  return jsonResult(transform ? transform(response.data) : response.data);
 }
 
 export function catchResult(error: unknown): CallToolResult {

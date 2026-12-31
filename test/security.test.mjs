@@ -6,12 +6,26 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { loadLogtoEnv, LogtoConfigError } from '../build/lib/env.js';
+import {
+  redactJwtCustomizerData,
+  redactSensitive,
+} from '../build/lib/redact.js';
 import { catchResult, fromApiResponse } from '../build/lib/respond.js';
 import {
   isToolAllowed,
   parseToolAllowlist,
+  READ_ONLY_TOOLS,
   withToolPolicy,
 } from '../build/lib/tool-policy.js';
+import { registerApplicationTools } from '../build/tools/applications.js';
+import { registerConfigTools } from '../build/tools/config.js';
+import { registerLogTools } from '../build/tools/logs.js';
+import { registerOrganizationAccessTools } from '../build/tools/organization-access.js';
+import { registerOrganizationTools } from '../build/tools/organizations.js';
+import { registerResourceTools } from '../build/tools/resources.js';
+import { registerRoleTools } from '../build/tools/roles.js';
+import { registerUserSecurityTools } from '../build/tools/user-security.js';
+import { registerUserTools } from '../build/tools/users.js';
 
 function resultPayload(result) {
   return JSON.parse(result.content[0].text);
@@ -147,6 +161,159 @@ test('wildcard allowlist enables all tools', () => {
 
   assert.equal(isToolAllowed('delete_user', policy), true);
   assert.equal(isToolAllowed('assign_role_scopes', policy), true);
+});
+
+test('default allowlist includes new read-only tools and hides writes', () => {
+  const policy = parseToolAllowlist(undefined);
+
+  for (const tool of [
+    'list_logs',
+    'get_dashboard_stats',
+    'list_user_identities',
+    'list_organization_invitations',
+    'list_connector_factories',
+    'get_connector',
+    'get_sign_in_experience',
+  ]) {
+    assert.equal(isToolAllowed(tool, policy), true, tool);
+  }
+  for (const tool of [
+    'add_user_identity',
+    'delete_user_session',
+    'create_organization_invitation',
+    'update_application_custom_data',
+  ]) {
+    assert.equal(isToolAllowed(tool, policy), false, tool);
+  }
+});
+
+test('wildcard allowlist enables new write tools', () => {
+  const policy = parseToolAllowlist('*');
+
+  assert.equal(isToolAllowed('add_user_identity', policy), true);
+  assert.equal(isToolAllowed('create_organization_invitation', policy), true);
+});
+
+test('redaction hides secret-like values but keeps token storage flags', () => {
+  const redacted = redactSensitive({
+    secret: 'connector-secret',
+    nested: {
+      privateKey: 'private-key-material',
+      tokenSecret: 'token-secret',
+      accessToken: 'access-token',
+      tokenStorage: { enabled: true },
+      enableTokenStorage: true,
+    },
+    items: [{ password: 'secret-password' }],
+    config: {
+      auth: {
+        pass: 'smtp-pass',
+        passphrase: 'smtp-passphrase',
+      },
+    },
+  });
+
+  assert.equal(redacted.secret, '[REDACTED]');
+  assert.equal(redacted.nested.privateKey, '[REDACTED]');
+  assert.equal(redacted.nested.tokenSecret, '[REDACTED]');
+  assert.equal(redacted.nested.accessToken, '[REDACTED]');
+  assert.deepEqual(redacted.nested.tokenStorage, { enabled: true });
+  assert.equal(redacted.nested.enableTokenStorage, true);
+  assert.equal(redacted.items[0].password, '[REDACTED]');
+  assert.equal(redacted.config.auth.pass, '[REDACTED]');
+  assert.equal(redacted.config.auth.passphrase, '[REDACTED]');
+  assert.equal(
+    JSON.stringify(redacted).includes('connector-secret'),
+    false,
+  );
+  assert.equal(JSON.stringify(redacted).includes('smtp-pass'), false);
+});
+
+test('redaction preserves non-secret password configuration', () => {
+  const redacted = redactSensitive({
+    passwordPolicy: { length: 8, check: [{ type: 'min-length' }] },
+    forgotPasswordMethods: ['email'],
+    fields: { password: 'Edit', email: 'Edit' },
+  });
+
+  assert.deepEqual(redacted.passwordPolicy, {
+    length: 8,
+    check: [{ type: 'min-length' }],
+  });
+  assert.deepEqual(redacted.forgotPasswordMethods, ['email']);
+  assert.equal(redacted.fields.password, 'Edit');
+  assert.equal(redacted.fields.email, 'Edit');
+});
+
+test('redaction blankets JWT customizer environment variables', () => {
+  const redacted = redactJwtCustomizerData({
+    script: 'return token;',
+    environmentVariables: {
+      STRIPE_KEY: 'stripe-secret',
+      DATABASE_URL: 'postgres://user:pass@example.com/db',
+    },
+  });
+
+  assert.equal(redacted.script, 'return token;');
+  assert.equal(redacted.environmentVariables, '[REDACTED]');
+  assert.equal(JSON.stringify(redacted).includes('stripe-secret'), false);
+  assert.equal(JSON.stringify(redacted).includes('postgres://'), false);
+});
+
+async function listRegisteredToolNames(allowlist) {
+  const server = new McpServer({ name: 'test', version: '1.0.0' });
+  const toolServer = withToolPolicy(server, parseToolAllowlist(allowlist));
+
+  registerUserTools(toolServer);
+  registerUserSecurityTools(toolServer);
+  registerApplicationTools(toolServer);
+  registerOrganizationTools(toolServer);
+  registerOrganizationAccessTools(toolServer);
+  registerRoleTools(toolServer);
+  registerResourceTools(toolServer);
+  registerLogTools(toolServer);
+  registerConfigTools(toolServer);
+
+  const client = new Client({ name: 'test-client', version: '1.0.0' });
+  const [clientTransport, serverTransport] =
+    InMemoryTransport.createLinkedPair();
+
+  await Promise.all([
+    server.connect(serverTransport),
+    client.connect(clientTransport),
+  ]);
+
+  try {
+    const { tools } = await client.listTools();
+    return tools.map((tool) => tool.name).sort();
+  } finally {
+    await client.close();
+    await server.close();
+  }
+}
+
+test('built server registers read-only tools by default', async () => {
+  const names = await listRegisteredToolNames(undefined);
+
+  assert.equal(names.length, READ_ONLY_TOOLS.size);
+  assert.deepEqual(names, [...READ_ONLY_TOOLS].sort());
+  assert.equal(names.includes('add_user_identity'), false);
+});
+
+test('built server registers all tools with wildcard allowlist', async () => {
+  const names = await listRegisteredToolNames('*');
+
+  assert.equal(names.length, 137);
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(names.includes('list_logs'), true);
+  assert.equal(names.includes('add_user_identity'), true);
+  assert.equal(names.includes('create_organization_invitation'), true);
+});
+
+test('explicit allowlist registers only listed tools', async () => {
+  const names = await listRegisteredToolNames('delete_user,list_logs');
+
+  assert.deepEqual(names, ['delete_user', 'list_logs']);
 });
 
 test('MCP server exposes only allowed tools', async () => {

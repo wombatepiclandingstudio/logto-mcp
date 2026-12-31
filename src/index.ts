@@ -4,14 +4,18 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 
 import { parseToolAllowlist, withToolPolicy } from './lib/tool-policy.js';
 import { registerApplicationTools } from './tools/applications.js';
+import { registerConfigTools } from './tools/config.js';
+import { registerLogTools } from './tools/logs.js';
+import { registerOrganizationAccessTools } from './tools/organization-access.js';
 import { registerOrganizationTools } from './tools/organizations.js';
 import { registerResourceTools } from './tools/resources.js';
 import { registerRoleTools } from './tools/roles.js';
+import { registerUserSecurityTools } from './tools/user-security.js';
 import { registerUserTools } from './tools/users.js';
 
 const server = new McpServer({
   name: 'logto',
-  version: '1.0.0',
+  version: '3.1.0',
 });
 
 const toolServer = withToolPolicy(
@@ -20,10 +24,14 @@ const toolServer = withToolPolicy(
 );
 
 registerUserTools(toolServer);
+registerUserSecurityTools(toolServer);
 registerApplicationTools(toolServer);
 registerOrganizationTools(toolServer);
+registerOrganizationAccessTools(toolServer);
 registerRoleTools(toolServer);
 registerResourceTools(toolServer);
+registerLogTools(toolServer);
+registerConfigTools(toolServer);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();
