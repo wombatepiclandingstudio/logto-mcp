@@ -5,6 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { parseToolAllowlist, withToolPolicy } from './lib/tool-policy.js';
 import { registerApplicationTools } from './tools/applications.js';
 import { registerConfigTools } from './tools/config.js';
+import { registerConfigWriteTools } from './tools/config-writes.js';
 import { registerLogTools } from './tools/logs.js';
 import { registerOrganizationAccessTools } from './tools/organization-access.js';
 import { registerOrganizationTools } from './tools/organizations.js';
@@ -32,6 +33,7 @@ registerRoleTools(toolServer);
 registerResourceTools(toolServer);
 registerLogTools(toolServer);
 registerConfigTools(toolServer);
+registerConfigWriteTools(toolServer);
 
 async function main(): Promise<void> {
   const transport = new StdioServerTransport();

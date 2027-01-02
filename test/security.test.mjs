@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { afterEach, test } from 'node:test';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -19,6 +20,7 @@ import {
 } from '../build/lib/tool-policy.js';
 import { registerApplicationTools } from '../build/tools/applications.js';
 import { registerConfigTools } from '../build/tools/config.js';
+import { registerConfigWriteTools } from '../build/tools/config-writes.js';
 import { registerLogTools } from '../build/tools/logs.js';
 import { registerOrganizationAccessTools } from '../build/tools/organization-access.js';
 import { registerOrganizationTools } from '../build/tools/organizations.js';
@@ -182,6 +184,9 @@ test('default allowlist includes new read-only tools and hides writes', () => {
     'delete_user_session',
     'create_organization_invitation',
     'update_application_custom_data',
+    'create_connector',
+    'update_sign_in_experience',
+    'update_oidc_session_config',
   ]) {
     assert.equal(isToolAllowed(tool, policy), false, tool);
   }
@@ -192,6 +197,8 @@ test('wildcard allowlist enables new write tools', () => {
 
   assert.equal(isToolAllowed('add_user_identity', policy), true);
   assert.equal(isToolAllowed('create_organization_invitation', policy), true);
+  assert.equal(isToolAllowed('create_connector', policy), true);
+  assert.equal(isToolAllowed('delete_hook', policy), true);
 });
 
 test('redaction hides secret-like values but keeps token storage flags', () => {
@@ -273,6 +280,7 @@ async function listRegisteredToolNames(allowlist) {
   registerResourceTools(toolServer);
   registerLogTools(toolServer);
   registerConfigTools(toolServer);
+  registerConfigWriteTools(toolServer);
 
   const client = new Client({ name: 'test-client', version: '1.0.0' });
   const [clientTransport, serverTransport] =
@@ -303,11 +311,73 @@ test('built server registers read-only tools by default', async () => {
 test('built server registers all tools with wildcard allowlist', async () => {
   const names = await listRegisteredToolNames('*');
 
-  assert.equal(names.length, 137);
+  assert.equal(names.length, 165);
   assert.equal(new Set(names).size, names.length);
   assert.equal(names.includes('list_logs'), true);
   assert.equal(names.includes('add_user_identity'), true);
   assert.equal(names.includes('create_organization_invitation'), true);
+  assert.equal(names.includes('create_connector'), true);
+  assert.equal(names.includes('update_sign_in_experience'), true);
+});
+
+function runCheckConfig(env = {}) {
+  return spawnSync(process.execPath, ['scripts/check-config.mjs'], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      LOGTO_APP_ID: 'script-app-id',
+      LOGTO_APP_SECRET: 'script-secret-value',
+      LOGTO_CLIENT_ID: '',
+      LOGTO_CLIENT_SECRET: '',
+      LOGTO_ENDPOINT: '',
+      LOGTO_BASE_URL: '',
+      LOGTO_TENANT_ID: 'tenant-123',
+      LOGTO_API_INDICATOR: '',
+      LOGTO_TOOL_ALLOWLIST: '',
+      ...env,
+    },
+  });
+}
+
+function assertNoSecretLeak(result) {
+  assert.equal(result.stdout.includes('script-secret-value'), false);
+  assert.equal(result.stderr.includes('script-secret-value'), false);
+}
+
+test('check-config script reports read-only default without secrets', () => {
+  const result = runCheckConfig();
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Environment: OK/);
+  assert.match(result.stdout, /Allowlist: unset - read-only default/);
+  assertNoSecretLeak(result);
+});
+
+test('check-config script reports explicit and wildcard allowlists', () => {
+  const explicit = runCheckConfig({
+    LOGTO_TOOL_ALLOWLIST: 'list_users,create_hook',
+  });
+  assert.equal(explicit.status, 0, explicit.stderr);
+  assert.match(explicit.stdout, /Allowlist: explicit - 2 tools \(1 writes\)/);
+  assertNoSecretLeak(explicit);
+
+  const wildcard = runCheckConfig({ LOGTO_TOOL_ALLOWLIST: '*' });
+  assert.equal(wildcard.status, 0, wildcard.stderr);
+  assert.match(wildcard.stdout, /Allowlist: wildcard/);
+  assertNoSecretLeak(wildcard);
+});
+
+test('check-config script rejects invalid env and unknown tool names', () => {
+  const badEnv = runCheckConfig({ LOGTO_ENDPOINT: 'http://insecure.example' });
+  assert.equal(badEnv.status, 1);
+  assert.match(badEnv.stdout, /Environment: ERROR/);
+  assertNoSecretLeak(badEnv);
+
+  const unknown = runCheckConfig({ LOGTO_TOOL_ALLOWLIST: 'list_user' });
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stdout, /unknown tool name\(s\): list_user/);
+  assertNoSecretLeak(unknown);
 });
 
 test('explicit allowlist registers only listed tools', async () => {

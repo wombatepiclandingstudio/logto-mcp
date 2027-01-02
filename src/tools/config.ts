@@ -5,7 +5,7 @@ import { getApiClient } from '../logto-client.js';
 import { redactJwtCustomizerData, redactSensitive } from '../lib/redact.js';
 import { compactQuery, paginationSchema, runApi } from '../lib/tool-helpers.js';
 
-const emailTemplateType = z.enum([
+export const emailTemplateType = z.enum([
   'SignIn',
   'Register',
   'ForgotPassword',

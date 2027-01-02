@@ -124,6 +124,15 @@ Use an absolute path to `build/index.js` for local runs. Pin an exact package
 version and verify the release artifact before use. After changing env or
 rebuilding, restart the MCP client.
 
+## Operational hardening checklist
+
+1. Create a Logto M2M application used only by this server. Do not reuse an application that serves users or other integrations.
+2. Rotate the M2M secret after initial setup, and immediately if it was shared, logged, or committed. Keep secrets in your MCP client's `env` block or secret manager, never in the repository.
+3. Run `npm run check:config` to verify Logto configuration and see the effective allowlist. Export the same variables in the shell that runs the script; it reads `process.env` only and prints no secrets. Unknown allowlist names fail the check.
+4. Leave `LOGTO_TOOL_ALLOWLIST` unset for read-only access. For writes, list only required tool names instead of using `*`. Prefer explicit names and client-side `ask` rules for deletes and privilege assignments.
+5. Restrict tools in the MCP client as well as the server. See the permission example under [Security](#security).
+6. Rebuild and restart the MCP client after changing environment variables or allowlist entries.
+
 ## Security
 
 - Use a dedicated Logto M2M application. Rotate its secret after setup or exposure.
@@ -136,6 +145,10 @@ rebuilding, restart the MCP client.
   one through the Logto invite or password-reset flow.
 - Configuration inspection tools redact secret-like fields (secrets, passwords,
   private/signing keys, credentials, and token fields) before returning data.
+- Write tools that accept secret-bearing input (connector and SSO config, hook
+  headers, SAML keys, JWT customizer environment variables) pass those values
+  through model context. Responses from those tools are redacted, but treat
+  write-capable MCP sessions as sensitive.
 - Secret-bearing or auth-internal endpoints are intentionally excluded: personal
   access tokens, application/SAML/SSO secrets and signing keys, OIDC key
   rotation, verification codes, one-time tokens, and password updates.
@@ -226,12 +239,24 @@ specific tool names to enable writes, or `*` to enable every tool.
 | `list_email_templates` / `get_email_template` | Email templates |
 | `get_sign_in_experience` / `get_account_center` / `get_captcha_provider` / `get_oidc_session_config` | Sign-in, account center, captcha, and OIDC session config (secrets redacted) |
 | `list_jwt_customizers` / `get_jwt_customizer` | JWT customizers |
+| `create_connector` / `update_connector` / `delete_connector` | Connector writes (config values enter model context; responses redacted) |
+| `create_hook` / `update_hook` / `delete_hook` | Webhook writes (headers enter model context; responses redacted) |
+| `create_domain` / `delete_domain` / `replace_domain_verification_files` / `cleanup_domains` | Custom domain writes |
+| `create_sso_connector` / `update_sso_connector` / `delete_sso_connector` | Enterprise SSO connector writes (responses redacted) |
+| `create_saml_application` / `update_saml_application` / `delete_saml_application` | SAML application writes (responses redacted) |
+| `replace_custom_phrase` / `delete_custom_phrase` | Custom phrase writes |
+| `update_sign_in_experience` | Patch sign-in experience settings |
+| `replace_email_templates` / `delete_email_templates` / `delete_email_template` / `update_email_template_details` | Email template writes |
+| `upsert_jwt_customizer` / `update_jwt_customizer` / `delete_jwt_customizer` | JWT customizer writes (responses redact environment variables) |
+| `update_account_center` | Patch account center settings |
+| `update_oidc_session_config` | Update OIDC session TTL (key rotation excluded) |
 
 ## Development
 
 ```bash
 npm run build   # compile TypeScript to build/
 npm test        # build and run security tests
+npm run check:config  # validate env and print safe allowlist summary
 npm start       # run stdio server (expects MCP client on stdin)
 npm run dev     # tsc --watch
 ```

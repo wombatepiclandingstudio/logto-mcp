@@ -11,10 +11,12 @@
     "prepare": "npm run build",
     "start": "node build/index.js",
     "dev": "tsc --watch",
+    "check:config": "node scripts/check-config.mjs",
     "test": "npm run build && node --test test/security.test.mjs"
   },
   "files": [
-    "build"
+    "build",
+    "scripts/check-config.mjs"
   ],
   "engines": {
     "node": ">=26"
